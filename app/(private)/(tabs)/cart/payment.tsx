@@ -8,10 +8,15 @@ import BottomActionView from "@/modules/core/components/BottomActionView";
 
 export default function PaymentScreen() {
   const theme = useBazarifyTheme();
-  const { paymentMethodSections, cartState, inventoryState, deliveryQuote } =
-    usePaymentScreenHook();
+  const {
+    paymentMethodSections,
+    cartState,
+    inventoryState,
+    deliveryQuote,
+    quoteReady,
+  } = usePaymentScreenHook();
   const deliveryFee =
-    deliveryQuote?.status === "available"
+    quoteReady && deliveryQuote?.status === "available"
       ? deliveryQuote.amount_minor / 100
       : 0;
   const orderTotal = (cartState?.cart?.totals.grand_total || 0) + deliveryFee;
@@ -43,6 +48,27 @@ export default function PaymentScreen() {
               style={{ marginTop: theme.spacing.xs }}
             >
               Go back to checkout and update your cart before payment.
+            </Text>
+          </Box>
+        ) : null}
+        {!quoteReady ? (
+          <Box
+            backgroundColor="surfaceMuted"
+            paddingX="lg"
+            paddingY="md"
+            style={{
+              marginHorizontal: theme.spacing.lg,
+              marginBottom: theme.spacing.lg,
+              borderColor: theme.colors.warning,
+              borderWidth: 1,
+              borderRadius: theme.radii.lg,
+            }}
+          >
+            <Text variant="bodyMedium" color="warning">
+              Delivery estimate expired.
+            </Text>
+            <Text variant="bodyCompact" style={{ marginTop: theme.spacing.xs }}>
+              Return to checkout to refresh and review the delivery amount.
             </Text>
           </Box>
         ) : null}

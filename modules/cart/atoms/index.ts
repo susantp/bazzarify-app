@@ -7,6 +7,7 @@ import { TCartDeliveryQuote } from "@/modules/cart/schemas/CartDeliveryQuoteSche
 export const cartAtom = atom<TAddCartPayload | null>(null);
 export const selectedDeliveryAddress = atom<TUserAddress | null>(null);
 export const cartDeliveryQuoteAtom = atom<TCartDeliveryQuote | null>(null);
+export const cartDeliveryQuoteRefreshAtom = atom(0);
 export const cartDeliveryQuoteRequestAtom = atom<{
   status: "idle" | "loading" | "error";
   message: string | null;

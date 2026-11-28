@@ -5,6 +5,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   cartAtom,
   cartDeliveryQuoteAtom,
+  cartDeliveryQuoteRefreshAtom,
   cartDeliveryQuoteRequestAtom,
   selectedDeliveryAddress,
 } from "@/modules/cart/atoms";
@@ -15,6 +16,8 @@ import { getCartInventoryState } from "@/modules/cart/utils/getCartInventoryStat
 import { userAtom } from "@/modules/auth/atoms/userAtom";
 import { getCartDeliveryQuote } from "@/modules/cart/actions/cartService";
 import { buildDeliveryDestinationPayload } from "@/modules/cart/utils/buildDeliveryDestinationPayload";
+import { isDeliveryQuoteReady } from "@/modules/cart/utils/isDeliveryQuoteReady";
+import useDeliveryQuoteReadiness from "@/modules/cart/hooks/useDeliveryQuoteReadiness";
 
 export default function useCheckoutScreenHook() {
   const cartState = useAtomValue(cartAtom);
@@ -26,7 +29,9 @@ export default function useCheckoutScreenHook() {
   const setDeliveryQuote = useSetAtom(cartDeliveryQuoteAtom);
   const quoteRequest = useAtomValue(cartDeliveryQuoteRequestAtom);
   const setQuoteRequest = useSetAtom(cartDeliveryQuoteRequestAtom);
+  const quoteRefreshEvent = useAtomValue(cartDeliveryQuoteRefreshAtom);
   const [quoteRefreshSequence, setQuoteRefreshSequence] = useState(0);
+  const quoteReady = useDeliveryQuoteReadiness(deliveryQuote);
   const displayAddress = selectedAddress || defaultAddress;
   const cartSignature = useMemo(
     () =>
@@ -66,6 +71,9 @@ export default function useCheckoutScreenHook() {
       controller.signal,
     )
       .then((quote) => {
+        if (controller.signal.aborted) {
+          return;
+        }
         setDeliveryQuote(quote);
         setQuoteRequest({ status: "idle", message: null });
       })
@@ -86,6 +94,7 @@ export default function useCheckoutScreenHook() {
     destinationPayload,
     cartState?.cart?.items.length,
     quoteRefreshSequence,
+    quoteRefreshEvent,
     setDeliveryQuote,
     setQuoteRequest,
   ]);
@@ -131,10 +140,7 @@ export default function useCheckoutScreenHook() {
       });
       return;
     }
-    if (
-      deliveryQuote?.status !== "available" ||
-      Date.parse(deliveryQuote.expires_at) <= Date.now()
-    ) {
+    if (!isDeliveryQuoteReady(deliveryQuote)) {
       Toast.show({
         position: "bottom",
         text1: "Delivery estimate needs refreshing",
@@ -155,6 +161,7 @@ export default function useCheckoutScreenHook() {
     handleCheckout,
     inventoryState,
     deliveryQuote,
+    quoteReady,
     quoteLoading: quoteRequest.status === "loading",
     quoteError: quoteRequest.message,
     refreshDeliveryQuote: () =>

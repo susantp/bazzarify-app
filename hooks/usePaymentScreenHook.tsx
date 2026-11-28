@@ -8,6 +8,8 @@ import { orderTotalsAfterOrderCreation } from "@/modules/order/atoms/orderTotals
 import {
   cartAtom,
   cartDeliveryQuoteAtom,
+  cartDeliveryQuoteRefreshAtom,
+  cartDeliveryQuoteRequestAtom,
   selectedDeliveryAddress,
 } from "@/modules/cart/atoms";
 import { userAtom } from "@/modules/auth/atoms/userAtom";
@@ -17,6 +19,9 @@ import { Text } from "react-native";
 import Toast from "react-native-toast-message";
 import { getCartInventoryState } from "@/modules/cart/utils/getCartInventoryState";
 import { buildDeliveryDestinationPayload } from "@/modules/cart/utils/buildDeliveryDestinationPayload";
+import { isDeliveryQuoteReady } from "@/modules/cart/utils/isDeliveryQuoteReady";
+import useDeliveryQuoteReadiness from "@/modules/cart/hooks/useDeliveryQuoteReadiness";
+import { getActionFeedback } from "@/modules/core/utils/actionFeedback";
 
 export type PaymentMethodSection = {
   sectionTitle: string;
@@ -32,12 +37,15 @@ export type PaymentMethodType = {
 export default function usePaymentScreenHook(id?: string) {
   const [cartState, setCartState] = useAtom(cartAtom);
   const clearDeliveryQuote = useSetAtom(cartDeliveryQuoteAtom);
+  const refreshDeliveryQuote = useSetAtom(cartDeliveryQuoteRefreshAtom);
+  const setQuoteRequest = useSetAtom(cartDeliveryQuoteRequestAtom);
   const setOrderTotals = useSetAtom(orderTotalsAfterOrderCreation);
   const user = useAtomValue(userAtom);
   const selectedAddress = useAtomValue(selectedDeliveryAddress);
   const defaultDeliveryAddress = useAtomValue(getDefaultAddressAtom);
   const deliveryAddress = selectedAddress || defaultDeliveryAddress;
   const deliveryQuote = useAtomValue(cartDeliveryQuoteAtom);
+  const quoteReady = useDeliveryQuoteReadiness(deliveryQuote);
   const [isPending, startTransition] = useTransition();
   const inventoryState = getCartInventoryState(cartState?.cart ?? null);
   const codPaymentFee = cartState?.cart?.totals.payment_fee || 0;
@@ -66,7 +74,7 @@ export default function usePaymentScreenHook(id?: string) {
     }
     if (
       deliveryQuote?.status !== "available" ||
-      Date.parse(deliveryQuote.expires_at) <= Date.now()
+      !isDeliveryQuoteReady(deliveryQuote)
     ) {
       Toast.show({
         type: "error",
@@ -77,6 +85,7 @@ export default function usePaymentScreenHook(id?: string) {
       router.replace("/cart/checkout");
       return;
     }
+    const confirmedQuote = deliveryQuote;
     startTransition(async () => {
       try {
         const response = await actionPlaceOrder({
@@ -85,7 +94,7 @@ export default function usePaymentScreenHook(id?: string) {
             user?.name || "No Name",
             user?.phone || deliveryAddress.phone || "0000000000",
           ),
-          deliveryQuoteToken: deliveryQuote.quote_token,
+          deliveryQuoteToken: confirmedQuote.quote_token,
         });
         if (response?.cart === null) {
           setCartState(response?.cart);
@@ -99,6 +108,21 @@ export default function usePaymentScreenHook(id?: string) {
         });
         router.replace("/");
       } catch (error) {
+        if (getActionFeedback(error).errorCode === 409) {
+          clearDeliveryQuote(null);
+          setQuoteRequest({ status: "error", message: null });
+          refreshDeliveryQuote((current) => current + 1);
+          Toast.show({
+            type: "error",
+            text1: "Delivery estimate changed",
+            text2:
+              "Review the refreshed delivery amount before placing your order.",
+            position: "bottom",
+          });
+          router.replace("/cart/checkout");
+          return;
+        }
+
         const message =
           error instanceof Error ? error.message : "Unable to place order.";
         Toast.show({
@@ -123,14 +147,14 @@ export default function usePaymentScreenHook(id?: string) {
               cashPaymentFee={codPaymentFee}
               totalPrice={
                 (cartState?.cart?.totals.grand_total || 0) +
-                (deliveryQuote?.status === "available"
+                (quoteReady && deliveryQuote?.status === "available"
                   ? deliveryQuote.amount_minor / 100
                   : 0) +
                 codPaymentFee
               }
               subTotalPrice={
                 (cartState?.cart?.totals.grand_total || 0) +
-                (deliveryQuote?.status === "available"
+                (quoteReady && deliveryQuote?.status === "available"
                   ? deliveryQuote.amount_minor / 100
                   : 0)
               }
@@ -166,5 +190,6 @@ export default function usePaymentScreenHook(id?: string) {
     cartState,
     inventoryState,
     deliveryQuote,
+    quoteReady,
   };
 }

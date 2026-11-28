@@ -16,6 +16,7 @@ export default function CheckoutScreen() {
     cartState,
     inventoryState,
     deliveryQuote,
+    quoteReady,
     quoteLoading,
     quoteError,
     refreshDeliveryQuote,
@@ -39,7 +40,7 @@ export default function CheckoutScreen() {
             <Text variant="bodyCompact">
               Refreshing delivery fees and dates…
             </Text>
-          ) : deliveryQuote?.status === "available" ? (
+          ) : quoteReady && deliveryQuote?.status === "available" ? (
             <>
               {deliveryQuote.stores.map((store) => (
                 <Box
@@ -63,7 +64,9 @@ export default function CheckoutScreen() {
             <>
               <Text variant="bodyCompact" color="danger">
                 {quoteError ||
-                  deliveryQuote?.reason ||
+                  (deliveryQuote?.status === "available"
+                    ? "Delivery estimate expired. Refresh it before continuing."
+                    : deliveryQuote?.reason) ||
                   "Choose an address to calculate delivery."}
               </Text>
               {quoteError || deliveryQuote ? (
@@ -83,13 +86,13 @@ export default function CheckoutScreen() {
           <CheckoutBottomActionView
             totalPrice={
               (cartState?.cart?.totals.grand_total || 0) +
-              (deliveryQuote?.status === "available"
+              (quoteReady && deliveryQuote?.status === "available"
                 ? deliveryQuote.amount_minor / 100
                 : 0)
             }
             btnLabel={btnLabel}
             deliveryPrice={
-              deliveryQuote?.status === "available"
+              quoteReady && deliveryQuote?.status === "available"
                 ? deliveryQuote.amount_minor / 100
                 : undefined
             }
@@ -97,6 +100,7 @@ export default function CheckoutScreen() {
             disabled={
               inventoryState.hasBlockingIssue ||
               quoteLoading ||
+              !quoteReady ||
               deliveryQuote?.status !== "available"
             }
             helperText={
@@ -104,8 +108,10 @@ export default function CheckoutScreen() {
                 ? "Remove unavailable items before continuing to payment."
                 : quoteLoading
                   ? "Delivery costs are being refreshed."
-                  : deliveryQuote?.status !== "available"
-                    ? deliveryQuote?.reason ||
+                  : !quoteReady || deliveryQuote?.status !== "available"
+                    ? (deliveryQuote?.status === "available"
+                        ? "Delivery estimate expired. Refresh it before continuing."
+                        : deliveryQuote?.reason) ||
                       quoteError ||
                       "A valid delivery estimate is required."
                     : null
