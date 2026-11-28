@@ -33,6 +33,7 @@ describe("OrderDetailsComponent", () => {
     expect(screen.getByText("Blue-Large")).toBeTruthy();
     expect(screen.getByText("Out of stock")).toBeTruthy();
     expect(screen.getByText("Rs. 2400")).toBeTruthy();
-    expect(screen.getByText("Rs. 120")).toBeTruthy();
+    expect(screen.queryByText("Delivery Charge")).toBeNull();
+    expect(screen.queryByText("Rs. 120")).toBeNull();
   });
 });

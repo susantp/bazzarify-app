@@ -10,6 +10,36 @@ import * as Sentry from "@sentry/react-native";
 import { fetchAuthDataAndValidate } from "@/modules/core/utils/fetchAuthDataAndValidate";
 import { TProductWithVariantAndImage } from "@/modules/product/schemas/ProductWithVariantAndImageSchema";
 import { TVariantListWithImage } from "@/modules/product/schemas/VariantSchema";
+import { ApiResponseSchema } from "@/modules/core/schemas/ApiResponseSchema";
+import { authAxiosInstance } from "@/modules/core/utils/axios";
+import { CartDeliveryQuoteSchema } from "@/modules/cart/schemas/CartDeliveryQuoteSchema";
+
+export async function getCartDeliveryQuote(
+  payload: { shipping_information: Record<string, unknown> },
+  signal: AbortSignal,
+) {
+  const client = await authAxiosInstance({
+    token: (await getAuthToken()) ?? undefined,
+    modulePath: "consumers",
+  });
+  if (!client) {
+    throw new Error("Sign in to calculate delivery.");
+  }
+  const response = await client.post<unknown>("/cart/delivery-quote", payload, {
+    signal,
+  });
+  const parsed = ApiResponseSchema(CartDeliveryQuoteSchema).safeParse(
+    response.data,
+  );
+  if (
+    !parsed.success ||
+    parsed.data.metaData.error !== "" ||
+    !parsed.data.data.payload
+  ) {
+    throw new Error("Unexpected cart delivery estimate response.");
+  }
+  return parsed.data.data.payload;
+}
 
 export async function getCart(token: string) {
   const response = await fetchAuthDataAndValidate(

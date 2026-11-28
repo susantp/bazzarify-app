@@ -119,13 +119,6 @@ const OrderDetailsComponent = ({ cart }: Props) => {
               <Text>Discount</Text>
               <Text>Rs. {item.row_discount}</Text>
             </Box>
-
-            <Box direction="row" justify="space-between">
-              <Box direction="column" gap="sm" style={styles.deliveryCopy}>
-                <Text>Delivery Charge</Text>
-              </Box>
-              <Text variant="caption">Rs. {item.row_shipping}</Text>
-            </Box>
           </Box>
         ))}
       </Box>
@@ -140,7 +133,6 @@ const styles = StyleSheet.create({
   noticeCopy: { marginTop: 4 },
   item: { borderBottomWidth: 1 },
   itemName: { width: "58.333%" },
-  deliveryCopy: { width: "66.667%" },
   variant: { fontStyle: "italic" },
   stockCopy: { marginTop: 4 },
 });
