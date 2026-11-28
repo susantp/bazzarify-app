@@ -3,14 +3,19 @@ import ScreenHeader from "@/components/common/ScreenHeader";
 import { Box, PageContent, Text } from "@/components/design-system";
 import { useBazarifyTheme } from "@/components/design-system/theme";
 import usePaymentScreenHook from "@/hooks/usePaymentScreenHook";
-import React from "react";
 import PaymentMethodView from "@/components/cart/payment/PaymentMethodView";
 import BottomActionView from "@/modules/core/components/BottomActionView";
 
 export default function PaymentScreen() {
   const theme = useBazarifyTheme();
-  const { paymentMethodSections, cartState, inventoryState } =
+  const { paymentMethodSections, cartState, inventoryState, deliveryQuote } =
     usePaymentScreenHook();
+  const deliveryFee =
+    deliveryQuote?.status === "available"
+      ? deliveryQuote.amount_minor / 100
+      : 0;
+  const orderTotal = (cartState?.cart?.totals.grand_total || 0) + deliveryFee;
+  const paymentFee = cartState?.cart?.totals.payment_fee || 0;
 
   return (
     <SafeAreaWrapper>
@@ -63,9 +68,17 @@ export default function PaymentScreen() {
             <Text variant="bodyMedium">{`Rs. ${cartState?.cart?.totals.sub_total}`}</Text>
           </Box>
           <Box direction="row" justify="space-between">
+            <Text variant="bodyCompact">Delivery</Text>
+            <Text variant="bodyMedium">{`Rs. ${deliveryFee.toFixed(2)}`}</Text>
+          </Box>
+          <Box direction="row" justify="space-between">
+            <Text variant="bodyCompact">Cash-on-delivery fee</Text>
+            <Text variant="bodyMedium">{`Rs. ${paymentFee}`}</Text>
+          </Box>
+          <Box direction="row" justify="space-between">
             <Text variant="title">Total Amount</Text>
             <Text variant="title" color="primary">
-              {`Rs. ${cartState?.cart?.totals.grand_total}`}
+              {`Rs. ${(orderTotal + paymentFee).toFixed(2)}`}
             </Text>
           </Box>
         </Box>

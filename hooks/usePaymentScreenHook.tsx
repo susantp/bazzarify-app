@@ -5,13 +5,18 @@ import CODPaymentComponent from "@/components/cart/payment/CODPaymentComponent";
 import CODPaymentBottomActionView from "@/components/cart/payment/CODPaymentBottomActionView";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { orderTotalsAfterOrderCreation } from "@/modules/order/atoms/orderTotalsAfterOrderCreation";
-import { cartAtom, selectedDeliveryAddress } from "@/modules/cart/atoms";
+import {
+  cartAtom,
+  cartDeliveryQuoteAtom,
+  selectedDeliveryAddress,
+} from "@/modules/cart/atoms";
 import { userAtom } from "@/modules/auth/atoms/userAtom";
 import { getDefaultAddressAtom } from "@/modules/user/atoms/addresessAtom";
 import actionPlaceOrder from "@/modules/order/actions/actionPlaceOrder";
 import { Text } from "react-native";
 import Toast from "react-native-toast-message";
 import { getCartInventoryState } from "@/modules/cart/utils/getCartInventoryState";
+import { buildDeliveryDestinationPayload } from "@/modules/cart/utils/buildDeliveryDestinationPayload";
 
 export type PaymentMethodSection = {
   sectionTitle: string;
@@ -26,11 +31,13 @@ export type PaymentMethodType = {
 };
 export default function usePaymentScreenHook(id?: string) {
   const [cartState, setCartState] = useAtom(cartAtom);
+  const clearDeliveryQuote = useSetAtom(cartDeliveryQuoteAtom);
   const setOrderTotals = useSetAtom(orderTotalsAfterOrderCreation);
   const user = useAtomValue(userAtom);
   const selectedAddress = useAtomValue(selectedDeliveryAddress);
   const defaultDeliveryAddress = useAtomValue(getDefaultAddressAtom);
   const deliveryAddress = selectedAddress || defaultDeliveryAddress;
+  const deliveryQuote = useAtomValue(cartDeliveryQuoteAtom);
   const [isPending, startTransition] = useTransition();
   const inventoryState = getCartInventoryState(cartState?.cart ?? null);
   const codPaymentFee = cartState?.cart?.totals.payment_fee || 0;
@@ -57,17 +64,32 @@ export default function usePaymentScreenHook(id?: string) {
       router.replace("/cart/checkout");
       return;
     }
+    if (
+      deliveryQuote?.status !== "available" ||
+      Date.parse(deliveryQuote.expires_at) <= Date.now()
+    ) {
+      Toast.show({
+        type: "error",
+        text1: "Delivery estimate expired",
+        text2: "Refresh the delivery estimate before confirming this order.",
+        position: "bottom",
+      });
+      router.replace("/cart/checkout");
+      return;
+    }
     startTransition(async () => {
       try {
         const response = await actionPlaceOrder({
-          shippingInformation: {
-            ...deliveryAddress,
-            phone: user?.phone || "0000000000",
-            name: user?.name || "No Name",
-          },
+          shippingInformation: buildDeliveryDestinationPayload(
+            deliveryAddress,
+            user?.name || "No Name",
+            user?.phone || deliveryAddress.phone || "0000000000",
+          ),
+          deliveryQuoteToken: deliveryQuote.quote_token,
         });
         if (response?.cart === null) {
           setCartState(response?.cart);
+          clearDeliveryQuote(null);
         }
         setOrderTotals(response?.orderTotals || null);
         Toast.show({
@@ -100,9 +122,18 @@ export default function usePaymentScreenHook(id?: string) {
               actionBtn="Confirm Order"
               cashPaymentFee={codPaymentFee}
               totalPrice={
-                (cartState?.cart?.totals.grand_total || 0) + codPaymentFee
+                (cartState?.cart?.totals.grand_total || 0) +
+                (deliveryQuote?.status === "available"
+                  ? deliveryQuote.amount_minor / 100
+                  : 0) +
+                codPaymentFee
               }
-              subTotalPrice={cartState?.cart?.totals.grand_total || 0}
+              subTotalPrice={
+                (cartState?.cart?.totals.grand_total || 0) +
+                (deliveryQuote?.status === "available"
+                  ? deliveryQuote.amount_minor / 100
+                  : 0)
+              }
             />
           ) : (
             <Text>Placing Order...</Text>
@@ -134,5 +165,6 @@ export default function usePaymentScreenHook(id?: string) {
     componentMap,
     cartState,
     inventoryState,
+    deliveryQuote,
   };
 }

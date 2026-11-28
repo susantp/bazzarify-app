@@ -1,7 +1,7 @@
 import { getAuthToken } from "@/modules/auth/utils/token";
 import * as Sentry from "@sentry/react-native";
 import { DataSchema } from "@/modules/core/schemas/DataSchema";
-import { TShippingInformation } from "@/modules/user/schemas/UserAddress";
+import { DeliveryDestinationPayload } from "@/modules/cart/utils/buildDeliveryDestinationPayload";
 import postDataAndValidate from "@/modules/core/utils/postDataAndValidate";
 import {
   CreateOrderResponsePayload,
@@ -9,10 +9,12 @@ import {
 } from "@/modules/order/schemas/responsePayloads/CreateOrderResponsePayload";
 
 interface Props {
-  shippingInformation: TShippingInformation;
+  shippingInformation: DeliveryDestinationPayload;
+  deliveryQuoteToken: string;
 }
 export default async function actionPlaceOrder({
   shippingInformation,
+  deliveryQuoteToken,
 }: Props): Promise<TCreateOrderResponsePayload | null> {
   console.warn("[checkout-submit] action-start");
   console.warn("[checkout-submit] token-read-start");
@@ -27,6 +29,7 @@ export default async function actionPlaceOrder({
   }
   const payload = {
     shipping_information: shippingInformation,
+    delivery_quote_token: deliveryQuoteToken,
   };
   console.warn("[checkout-submit] consumer-post-start");
   const response = await postDataAndValidate(

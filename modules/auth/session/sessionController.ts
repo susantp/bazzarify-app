@@ -11,7 +11,12 @@ import {
   setStoredSession,
 } from "@/modules/auth/utils/token";
 import { clearAuthRedirect } from "@/modules/core/utils/authRedirect";
-import { cartAtom, selectedDeliveryAddress } from "@/modules/cart/atoms";
+import {
+  cartAtom,
+  cartDeliveryQuoteAtom,
+  cartDeliveryQuoteRequestAtom,
+  selectedDeliveryAddress,
+} from "@/modules/cart/atoms";
 import {
   addressDraftAtom,
   addressListAtom,
@@ -32,6 +37,8 @@ function emitSessionEvent(type: AuthSessionEventType) {
 
 function resetAuthenticatedDomainState() {
   store.set(cartAtom, null);
+  store.set(cartDeliveryQuoteAtom, null);
+  store.set(cartDeliveryQuoteRequestAtom, { status: "idle", message: null });
   store.set(selectedDeliveryAddress, null);
   store.set(addressListAtom, null);
   store.set(addressDraftAtom, null);
@@ -39,7 +46,9 @@ function resetAuthenticatedDomainState() {
   store.set(orderStatusesState, []);
 }
 
-function setGuestPhase(phase: Extract<AuthSessionPhase, "guest" | "reauth_required">) {
+function setGuestPhase(
+  phase: Extract<AuthSessionPhase, "guest" | "reauth_required">,
+) {
   resetAuthenticatedDomainState();
   store.set(authSessionAtom, {
     phase,
