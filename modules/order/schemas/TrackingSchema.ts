@@ -18,6 +18,14 @@ export const OrderEstimatedDeliveryWindowSchema = z
   })
   .strip();
 
+export const DeliveryPromiseSchema = z
+  .object({
+    estimate_from: z.iso.date(),
+    estimate_to: z.iso.date(),
+    timezone: z.string().min(1),
+  })
+  .strict();
+
 export const DeliveryTrackingUnitSchema = z
   .object({
     uuid: z.uuid(),
@@ -34,6 +42,7 @@ export const DeliveryTrackingUnitSchema = z
       "canceled",
     ]),
     tracking_reference: z.string().nullable(),
+    delivery_promise: DeliveryPromiseSchema.nullable(),
     items: z.array(
       z
         .object({
