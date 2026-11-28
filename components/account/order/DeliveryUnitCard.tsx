@@ -1,6 +1,6 @@
-import React from "react";
 import { Box, Text } from "@/components/design-system";
 import { TDeliveryTrackingUnit } from "@/modules/order/schemas/TrackingSchema";
+import formatOrderDate from "@/modules/order/utils/formatOrderDate";
 
 type DeliveryUnitCardProps = {
   unit: TDeliveryTrackingUnit;
@@ -25,6 +25,14 @@ export default function DeliveryUnitCard({ unit }: DeliveryUnitCardProps) {
           ? `Carrier reference: ${unit.tracking_reference}`
           : "Carrier reference not assigned"}
       </Text>
+      {unit.delivery_promise ? (
+        <Text variant="caption" color="textMuted">
+          Estimated delivery:{" "}
+          {formatOrderDate(unit.delivery_promise.estimate_from, "LLL d")} –{" "}
+          {formatOrderDate(unit.delivery_promise.estimate_to, "LLL d, yyyy")} (
+          {unit.delivery_promise.timezone})
+        </Text>
+      ) : null}
       <Box gap="xs">
         {unit.items.map((item) => (
           <Text key={item.order_item_uuid} variant="caption">
