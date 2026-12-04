@@ -1,6 +1,12 @@
 import React from "react";
-import { act, renderHook } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+} from "@testing-library/react-native";
 import { Provider, createStore } from "jotai";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Toast from "react-native-toast-message";
 import { router } from "expo-router";
 import { ConsumerProxyRequestError } from "@/modules/core/utils/handleError";
@@ -11,6 +17,15 @@ import {
 } from "@/modules/cart/atoms";
 import actionPlaceOrder from "@/modules/order/actions/actionPlaceOrder";
 import usePaymentScreenHook from "@/hooks/usePaymentScreenHook";
+import { BazarifyThemeProvider } from "@/components/design-system/theme";
+import { OrderPlacementOutcomeUnknownError } from "@/modules/order/utils/withPlacementDeadline";
+import { authSessionAtom } from "@/modules/auth/atoms/authSessionAtom";
+
+jest.mock("@sentry/react-native", () => ({
+  captureException: jest.fn(),
+  captureMessage: jest.fn(),
+  init: jest.fn(),
+}));
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn() },
@@ -53,6 +68,9 @@ const makeStore = () => {
   return store;
 };
 
+const makeQueryClient = () =>
+  new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+
 const getConfirmOrderAction = (component: React.ReactNode): (() => void) => {
   const fragment = React.Children.only(component) as React.ReactElement<{
     children: React.ReactNode;
@@ -82,11 +100,16 @@ describe("usePaymentScreenHook", () => {
       }),
     );
     const store = makeStore();
+    const queryClient = makeQueryClient();
     const { result, unmount } = await renderHook(
       () => usePaymentScreenHook("cod"),
       {
         wrapper: ({ children }) => (
-          <Provider store={store}>{children}</Provider>
+          <Provider store={store}>
+            <QueryClientProvider client={queryClient}>
+              {children}
+            </QueryClientProvider>
+          </Provider>
         ),
       },
     );
@@ -106,16 +129,22 @@ describe("usePaymentScreenHook", () => {
       expect.objectContaining({ text1: "Delivery estimate changed" }),
     );
     unmount();
+    queryClient.clear();
   });
 
   it("keeps the existing error path for non-conflict placement failures", async () => {
     mockedPlaceOrder.mockRejectedValueOnce(new Error("Network unavailable"));
     const store = makeStore();
+    const queryClient = makeQueryClient();
     const { result, unmount } = await renderHook(
       () => usePaymentScreenHook("cod"),
       {
         wrapper: ({ children }) => (
-          <Provider store={store}>{children}</Provider>
+          <Provider store={store}>
+            <QueryClientProvider client={queryClient}>
+              {children}
+            </QueryClientProvider>
+          </Provider>
         ),
       },
     );
@@ -133,5 +162,80 @@ describe("usePaymentScreenHook", () => {
       expect.objectContaining({ text1: "Order could not be placed" }),
     );
     unmount();
+    queryClient.clear();
+  });
+
+  it("blocks another submit when the placement outcome is unknown", async () => {
+    mockedPlaceOrder.mockRejectedValueOnce(
+      new OrderPlacementOutcomeUnknownError(),
+    );
+
+    const PaymentScreen = () => {
+      const { componentMap } = usePaymentScreenHook("cod");
+      return componentMap.cod;
+    };
+    const store = makeStore();
+    store.set(authSessionAtom, {
+      phase: "authenticated",
+      token: "buyer-one-token",
+      user: null,
+    });
+    const queryClient = makeQueryClient();
+    const currentBuyerOrdersKey = [
+      "account",
+      "orders",
+      "buyer-one-token",
+    ] as const;
+    const anotherBuyerOrdersKey = [
+      "account",
+      "orders",
+      "buyer-two-token",
+    ] as const;
+    queryClient.setQueryData(currentBuyerOrdersKey, { orders: { data: [] } });
+    queryClient.setQueryData(anotherBuyerOrdersKey, { orders: { data: [] } });
+    const invalidateOrders = jest.spyOn(queryClient, "invalidateQueries");
+    const screenView = await render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <BazarifyThemeProvider>
+            <PaymentScreen />
+          </BazarifyThemeProvider>
+        </QueryClientProvider>
+      </Provider>,
+    );
+
+    await fireEvent.press(
+      screenView.getByRole("button", { name: "Confirm Order" }),
+    );
+
+    expect(
+      await screenView.findByText(
+        "Order status could not be confirmed. Check Orders before trying again.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screenView.queryByRole("button", { name: "Confirm Order" }),
+    ).toBeNull();
+    expect(
+      screenView.getByRole("button", { name: "Check Orders" }),
+    ).toBeTruthy();
+    expect(mockedPlaceOrder).toHaveBeenCalledTimes(1);
+    expect(invalidateOrders).toHaveBeenCalledTimes(1);
+    expect(invalidateOrders).toHaveBeenCalledWith({
+      queryKey: currentBuyerOrdersKey,
+      exact: true,
+    });
+    expect(invalidateOrders).not.toHaveBeenCalledWith({
+      queryKey: anotherBuyerOrdersKey,
+      exact: true,
+    });
+
+    await fireEvent.press(
+      screenView.getByRole("button", { name: "Check Orders" }),
+    );
+    expect(mockedRouter.replace).toHaveBeenCalledWith("/account/order");
+
+    screenView.unmount();
+    queryClient.clear();
   });
 });

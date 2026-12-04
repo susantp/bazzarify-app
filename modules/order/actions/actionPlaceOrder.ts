@@ -7,6 +7,7 @@ import {
   CreateOrderResponsePayload,
   TCreateOrderResponsePayload,
 } from "@/modules/order/schemas/responsePayloads/CreateOrderResponsePayload";
+import withPlacementDeadline from "@/modules/order/utils/withPlacementDeadline";
 
 interface Props {
   shippingInformation: DeliveryDestinationPayload;
@@ -32,12 +33,14 @@ export default async function actionPlaceOrder({
     delivery_quote_token: deliveryQuoteToken,
   };
   console.warn("[checkout-submit] consumer-post-start");
-  const response = await postDataAndValidate(
-    { module: "consumers", path: "orders/place" },
-    payload,
-    DataSchema(CreateOrderResponsePayload),
-    "Unable to place order",
-    token,
+  const response = await withPlacementDeadline(
+    postDataAndValidate(
+      { module: "consumers", path: "orders/place" },
+      payload,
+      DataSchema(CreateOrderResponsePayload),
+      "Unable to place order",
+      token,
+    ),
   );
   console.warn("[checkout-submit] consumer-post-complete");
   return response.payload;

@@ -2,7 +2,10 @@ import { useEffect, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import * as Sentry from "@sentry/react-native";
 import Toast from "react-native-toast-message";
-import { authSessionAtom, authSessionEventAtom } from "@/modules/auth/atoms/authSessionAtom";
+import {
+  authSessionAtom,
+  authSessionEventAtom,
+} from "@/modules/auth/atoms/authSessionAtom";
 import { cartAtom } from "@/modules/cart/atoms";
 import { addressListAtom } from "@/modules/user/atoms/addresessAtom";
 import hydrateCart from "@/modules/cart/utils/hydrateCart";
@@ -16,6 +19,7 @@ import { orderStatusesState } from "@/modules/order/atoms/orderStatusesState";
 import { TGetOrdersResponsePayload } from "@/modules/order/schemas/responsePayloads/GetOrdersResponsePayload";
 import hydrateOrderSummary from "@/modules/order/utils/hydrateOrderSummary";
 import { TCustomerOrderStatusGroup } from "@/modules/order/schemas/CustomerOrderStatusGroupSchema";
+import { appStore } from "@/modules/core/utils/appStore";
 
 async function hydrateAuthenticatedData({
   token,
@@ -30,13 +34,36 @@ async function hydrateAuthenticatedData({
   setOrders: Setter<TGetOrdersResponsePayload | null>;
   setOrderStatuses: Setter<TCustomerOrderStatusGroup[]>;
 }) {
+  const setOrdersForSession: Setter<TGetOrdersResponsePayload | null> = (
+    orders,
+  ) => {
+    const currentSession = appStore.get(authSessionAtom);
+    if (
+      currentSession.phase === "authenticated" &&
+      currentSession.token === token
+    ) {
+      setOrders(orders);
+    }
+  };
+  const setOrderStatusesForSession: Setter<TCustomerOrderStatusGroup[]> = (
+    statuses,
+  ) => {
+    const currentSession = appStore.get(authSessionAtom);
+    if (
+      currentSession.phase === "authenticated" &&
+      currentSession.token === token
+    ) {
+      setOrderStatuses(statuses);
+    }
+  };
+
   const [cartResult, addressResult, ordersResult] = await Promise.allSettled([
     hydrateCart(setCart, token),
     hydrateAddresses(setAddresses, token),
     hydrateOrderSummary({
       token,
-      setOrders,
-      setOrderStatuses,
+      setOrders: setOrdersForSession,
+      setOrderStatuses: setOrderStatusesForSession,
     }),
   ]);
 
@@ -57,10 +84,8 @@ async function hydrateAuthenticatedData({
   }
 
   if (ordersResult.status === "rejected") {
-    setOrders(null);
-    setOrderStatuses([]);
     Sentry.captureException(
-      new Error("Failed to hydrate orders from authenticated session", {
+      new Error("Failed to refresh orders for authenticated session", {
         cause: ordersResult.reason,
       }),
     );
