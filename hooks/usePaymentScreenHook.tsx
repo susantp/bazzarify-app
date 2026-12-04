@@ -1,5 +1,6 @@
 import { Href, router } from "expo-router";
-import React, { useTransition } from "react";
+import React, { useState, useTransition } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import BottomActionView from "@/modules/core/components/BottomActionView";
 import CODPaymentComponent from "@/components/cart/payment/CODPaymentComponent";
 import CODPaymentBottomActionView from "@/components/cart/payment/CODPaymentBottomActionView";
@@ -13,15 +14,17 @@ import {
   selectedDeliveryAddress,
 } from "@/modules/cart/atoms";
 import { userAtom } from "@/modules/auth/atoms/userAtom";
+import { tokenAtom } from "@/modules/auth/atoms/tokenAtom";
 import { getDefaultAddressAtom } from "@/modules/user/atoms/addresessAtom";
 import actionPlaceOrder from "@/modules/order/actions/actionPlaceOrder";
-import { Text } from "react-native";
+import { Box, Button, Text } from "@/components/design-system";
 import Toast from "react-native-toast-message";
 import { getCartInventoryState } from "@/modules/cart/utils/getCartInventoryState";
 import { buildDeliveryDestinationPayload } from "@/modules/cart/utils/buildDeliveryDestinationPayload";
 import { isDeliveryQuoteReady } from "@/modules/cart/utils/isDeliveryQuoteReady";
 import useDeliveryQuoteReadiness from "@/modules/cart/hooks/useDeliveryQuoteReadiness";
 import { getActionFeedback } from "@/modules/core/utils/actionFeedback";
+import { OrderPlacementOutcomeUnknownError } from "@/modules/order/utils/withPlacementDeadline";
 
 export type PaymentMethodSection = {
   sectionTitle: string;
@@ -41,12 +44,15 @@ export default function usePaymentScreenHook(id?: string) {
   const setQuoteRequest = useSetAtom(cartDeliveryQuoteRequestAtom);
   const setOrderTotals = useSetAtom(orderTotalsAfterOrderCreation);
   const user = useAtomValue(userAtom);
+  const token = useAtomValue(tokenAtom);
+  const queryClient = useQueryClient();
   const selectedAddress = useAtomValue(selectedDeliveryAddress);
   const defaultDeliveryAddress = useAtomValue(getDefaultAddressAtom);
   const deliveryAddress = selectedAddress || defaultDeliveryAddress;
   const deliveryQuote = useAtomValue(cartDeliveryQuoteAtom);
   const quoteReady = useDeliveryQuoteReadiness(deliveryQuote);
   const [isPending, startTransition] = useTransition();
+  const [outcomeUnknown, setOutcomeUnknown] = useState(false);
   const inventoryState = getCartInventoryState(cartState?.cart ?? null);
   const codPaymentFee = cartState?.cart?.totals.payment_fee || 0;
 
@@ -108,6 +114,23 @@ export default function usePaymentScreenHook(id?: string) {
         });
         router.replace("/");
       } catch (error) {
+        if (error instanceof OrderPlacementOutcomeUnknownError) {
+          if (token) {
+            void queryClient.invalidateQueries({
+              queryKey: ["account", "orders", token],
+              exact: true,
+            });
+          }
+          setOutcomeUnknown(true);
+          Toast.show({
+            type: "error",
+            text1: "Order status could not be confirmed",
+            text2: "Check Orders before trying again.",
+            position: "bottom",
+          });
+          return;
+        }
+
         if (getActionFeedback(error).errorCode === 409) {
           clearDeliveryQuote(null);
           setQuoteRequest({ status: "error", message: null });
@@ -140,7 +163,7 @@ export default function usePaymentScreenHook(id?: string) {
       <>
         <CODPaymentComponent />
         <BottomActionView>
-          {!isPending ? (
+          {!isPending && !outcomeUnknown ? (
             <CODPaymentBottomActionView
               action={handleCODPayment}
               actionBtn="Confirm Order"
@@ -159,8 +182,19 @@ export default function usePaymentScreenHook(id?: string) {
                   : 0)
               }
             />
-          ) : (
+          ) : isPending ? (
             <Text>Placing Order...</Text>
+          ) : (
+            <Box gap="md" paddingX="lg" paddingY="huge">
+              <Text variant="bodyCompact" color="textMuted">
+                Order status could not be confirmed. Check Orders before trying
+                again.
+              </Text>
+              <Button
+                label="Check Orders"
+                onPress={() => router.replace("/account/order")}
+              />
+            </Box>
           )}
         </BottomActionView>
       </>

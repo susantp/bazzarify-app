@@ -3,24 +3,34 @@ import { Pressable } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaWrapper } from "@/components/common/SafeAreaWrapper";
 import ScreenHeader from "@/components/common/ScreenHeader";
-import { Box, PageContent, Text } from "@/components/design-system";
+import { Box, Button, PageContent, Text } from "@/components/design-system";
 import { useBazarifyTheme } from "@/components/design-system/theme";
-import useOrder from "@/modules/order/hooks/useOrder";
 import useOrderStatusBox from "@/modules/order/hooks/useOrderStatusBox";
 import OrderedItem from "@/components/account/order/OrderedItem";
 import resolveTrackingOrderRef from "@/modules/order/utils/resolveTrackingOrderRef";
 import { useAtomValue } from "jotai";
 import { orderStatusesState } from "@/modules/order/atoms/orderStatusesState";
+import { tokenAtom } from "@/modules/auth/atoms/tokenAtom";
+import { authStatusAtom } from "@/modules/auth/atoms/authStatusAtom";
+import { accountOrdersQueryOptions } from "@/modules/order/hooks/accountOrdersQuery";
+import { useQuery } from "@tanstack/react-query";
 
 export default function OrderDetailsPage() {
   const theme = useBazarifyTheme();
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
   const orderId = Array.isArray(id) ? id[0] : id;
   const normalizedOrderId = orderId ? decodeURIComponent(orderId) : undefined;
-  const { ordersPayload } = useOrder();
+  const token = useAtomValue(tokenAtom);
+  const authStatus = useAtomValue(authStatusAtom);
+  const ordersQuery = useQuery({
+    ...accountOrdersQueryOptions(token),
+    enabled: authStatus === "authenticated" && Boolean(token),
+  });
   const orderStatusGroups = useAtomValue(orderStatusesState);
   const { orderStatusBoxes } = useOrderStatusBox(orderStatusGroups);
-  const order = ordersPayload?.orders?.data?.find(
+  const orderList = ordersQuery.data?.orders?.data;
+  const hasOrderList = Array.isArray(orderList);
+  const order = orderList?.find(
     (item) =>
       item.uuid === normalizedOrderId ||
       item.order_number === normalizedOrderId,
@@ -51,7 +61,36 @@ export default function OrderDetailsPage() {
         paddingX="sm"
         paddingY="sm"
       >
-        {!order ? (
+        {ordersQuery.isPending ? (
+          <Box paddingY="xxl">
+            <Text variant="bodyCompact" color="textMuted">
+              Loading order details...
+            </Text>
+          </Box>
+        ) : null}
+        {ordersQuery.isError && (!hasOrderList || !order) ? (
+          <Box gap="md" paddingY="xxl">
+            <Text variant="bodyCompact" color="textMuted">
+              Unable to load order details.
+            </Text>
+            <Button
+              label="Try Again"
+              onPress={() => void ordersQuery.refetch()}
+            />
+          </Box>
+        ) : null}
+        {ordersQuery.isSuccess && !hasOrderList ? (
+          <Box gap="md" paddingY="xxl">
+            <Text variant="bodyCompact" color="textMuted">
+              Order list is unavailable.
+            </Text>
+            <Button
+              label="Try Again"
+              onPress={() => void ordersQuery.refetch()}
+            />
+          </Box>
+        ) : null}
+        {ordersQuery.isSuccess && hasOrderList && !order ? (
           <Box paddingY="xxl">
             <Text variant="bodyCompact" color="textMuted">
               Order not found.
