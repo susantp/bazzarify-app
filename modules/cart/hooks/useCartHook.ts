@@ -1,5 +1,9 @@
-import { useAtom, useAtomValue } from "jotai";
-import { cartAtom } from "@/modules/cart/atoms";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import {
+  cartAtom,
+  cartDeliveryQuoteAtom,
+  cartDeliveryQuoteRequestAtom,
+} from "@/modules/cart/atoms";
 import Toast from "react-native-toast-message";
 import {
   CartItem,
@@ -26,6 +30,12 @@ import { routeGuestToLoginForProtectedTarget } from "@/modules/core/utils/protec
 
 export default function useCartHook() {
   const [cartState, setCartState] = useAtom(cartAtom);
+  const clearDeliveryQuote = useSetAtom(cartDeliveryQuoteAtom);
+  const resetDeliveryQuoteRequest = useSetAtom(cartDeliveryQuoteRequestAtom);
+  const invalidateDeliveryQuote = () => {
+    clearDeliveryQuote(null);
+    resetDeliveryQuoteRequest({ status: "idle", message: null });
+  };
   const authStatus = useAtomValue(authStatusAtom);
   const isAuthenticated = authStatus === "authenticated";
   const [showAddressModal, setShowAddressModal] = useAtom(addressModalAtom);
@@ -56,8 +66,9 @@ export default function useCartHook() {
     console.log("Adding to cart after parsed:", data);
     addCartItem(parsed.data)
       .then((result) => {
-        if (result?.cart) {
+        if (result) {
           setCartState(result);
+          invalidateDeliveryQuote();
         }
       })
       .catch((error) => {
@@ -126,8 +137,9 @@ export default function useCartHook() {
     }
     incrementCartItem(parsed.data)
       .then((result) => {
-        if (result?.cart) {
+        if (result) {
           setCartState(result);
+          invalidateDeliveryQuote();
         }
       })
       .catch((error) => {
@@ -157,8 +169,9 @@ export default function useCartHook() {
     decrementCartItem(parsed.data)
       .then((result) => {
         console.log("remove item from state called:", result?.cart);
-        if (result?.cart) {
+        if (result) {
           setCartState(result);
+          invalidateDeliveryQuote();
         }
       })
       .catch((error) => {
@@ -191,8 +204,9 @@ export default function useCartHook() {
 
     removeCartItem(parsed.data)
       .then((result) => {
-        if (result?.cart) {
+        if (result) {
           setCartState(result);
+          invalidateDeliveryQuote();
         }
         console.log("remove item to state:", result);
       })

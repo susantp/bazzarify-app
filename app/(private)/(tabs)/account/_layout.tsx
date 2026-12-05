@@ -1,13 +1,13 @@
 import { Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { ordersState } from "@/modules/order/atoms/ordersState";
 import { orderStatusesState } from "@/modules/order/atoms/orderStatusesState";
-import actionGetOrders from "@/modules/order/actions/actionGetOrders";
 import actionGetOrderStatuses from "@/modules/order/actions/actionGetOrderStatuses";
 import { tokenAtom } from "@/modules/auth/atoms/tokenAtom";
 import { authStatusAtom } from "@/modules/auth/atoms/authStatusAtom";
+import { accountOrdersQueryOptions } from "@/modules/order/hooks/accountOrdersQuery";
 
 const Layout = () => {
   const authStatus = useAtomValue(authStatusAtom);
@@ -15,16 +15,10 @@ const Layout = () => {
   const isAuthenticated = authStatus === "authenticated";
   const setOrders = useSetAtom(ordersState);
   const setOrderStatuses = useSetAtom(orderStatusesState);
+  const previousToken = useRef(token);
   const { data } = useQuery({
-    queryKey: ["account", "orders", token],
-    queryFn: async () => {
-      if (!token) {
-        return null;
-      }
-      return actionGetOrders(token);
-    },
-    enabled: isAuthenticated,
-    staleTime: 1000 * 60 * 5,
+    ...accountOrdersQueryOptions(token),
+    enabled: isAuthenticated && Boolean(token),
   });
   const { data: statuses } = useQuery({
     queryKey: ["account", "order-statuses", token],
@@ -39,10 +33,19 @@ const Layout = () => {
   });
 
   useEffect(() => {
-    setOrders(data ?? null);
-  }, [data, setOrders]);
+    if (previousToken.current !== token) {
+      previousToken.current = token;
+      setOrders(null);
+      setOrderStatuses([]);
+    }
+    if (data !== undefined) {
+      setOrders(data);
+    }
+  }, [data, setOrderStatuses, setOrders, token]);
   useEffect(() => {
-    setOrderStatuses(statuses ?? []);
+    if (statuses !== undefined) {
+      setOrderStatuses(statuses);
+    }
   }, [setOrderStatuses, statuses]);
 
   return (

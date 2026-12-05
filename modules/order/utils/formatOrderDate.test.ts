@@ -11,6 +11,10 @@ describe("formatOrderDate", () => {
     expect(value).not.toBe("--");
   });
 
+  it("keeps date-only promise values on their stated calendar day", () => {
+    expect(formatOrderDate("2026-12-01", "LLL d, yyyy")).toBe("Dec 1, 2026");
+  });
+
   it("returns fallback for invalid datetime string", () => {
     expect(formatOrderDate("not-a-date", "LLL d, yyyy")).toBe("--");
   });
