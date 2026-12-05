@@ -1,4 +1,3 @@
-import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { Provider } from "jotai";
 import { appStore } from "@/modules/core/utils/appStore";
