@@ -1,4 +1,3 @@
-import React from "react";
 import { Pressable } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaWrapper } from "@/components/common/SafeAreaWrapper";
