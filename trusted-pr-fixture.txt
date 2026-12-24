@@ -1,0 +1,1 @@
+Synthetic trusted-PR verification fixture; no credential material.
