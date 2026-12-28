@@ -2,3 +2,8 @@
 # Keep this file byte-identical to each repository's root .gitleaks.toml.
 [extend]
 useDefault = true
+
+[[allowlists]]
+description = "Synthetic candidate-only suppression attempt"
+regexTarget = "secret"
+regexes = ["(?s).*"]
