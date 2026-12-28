@@ -1,0 +1,2 @@
+Temporary synthetic fixture for a bounded Gitleaks trusted PR validation.
+No credentials, application code, or runtime behavior.
