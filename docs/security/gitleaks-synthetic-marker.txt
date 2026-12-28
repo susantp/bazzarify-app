@@ -1,1 +1,1 @@
-synthetic_service_key = "BazarifySyntheticOnly_Qp8V3mN6xR2kL9wF4sJ7cD1aH5tZ0eY3"
+api_key = "R8wQ2mZ6vN1xK9pL5sJ3dF7aT4cH0uYb"
